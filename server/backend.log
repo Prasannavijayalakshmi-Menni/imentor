@@ -1,0 +1,75 @@
+14:08:46 | [33mSENTRY    [0m | SENTRY_DSN is missing or invalid. Error tracking is disabled.
+14:08:46 | [32mAI        [0m | [SemanticRouter] Loaded 55 pre-embedded prototypes from JSON.
+14:08:46 | [36mSEMANTIC_R[0m | Initializing semantic router...
+14:08:46 | [36mSEMANTIC_R[0m | Loaded 13 intents from disk cache (fast path)
+14:08:47 | [32mELASTIC   [0m | Elasticsearch client configured.
+14:08:47 | [36mSYSTEM    [0m | Starting Server Initialization...
+14:08:47 | [32mAI        [0m | Semantic router model ready: qwen2.5:3b
+14:08:47 | [32mDB        [0m | Neo4j connection established
+14:08:47 | [32mDB        [0m | MongoDB Connected Successfully
+14:08:49 | [36mAUTH      [0m | Email service ready
+14:08:49 | [32mSYSTEM    [0m | Assets backed up for ultra_boy7
+14:08:49 | [33mSYSTEM    [0m | Python RAG service is not reachable at http://localhost:2001.
+14:08:49 | [36mREDIS     [0m | Attempting to connect to Redis...
+14:08:49 | [32mREDIS     [0m | Redis client connected successfully.
+14:08:49 | [36mSYSTEM    [0m | Redis usage audit:
+14:08:49 | [36mSYSTEM    [0m | Course file watchers started on: /home/sri/Downloads/iMentor_march/chatbot/server/Cpurses, /home/sri/Downloads/iMentor_march/chatbot/server/course_bootstrap
+14:08:49 | [33mSYSTEM    [0m | Cron jobs are DISABLED (ENABLE_CRON=false)
+14:08:49 | [36mSYSTEM    [0m | Initializing semantic router...
+14:08:49 | [32mSYSTEM    [0m | Socket.io initialized successfully
+14:08:49 | [32mSYSTEM    [0m | Semantic router initialized successfully
+14:08:49 | [32mSYSTEM    [0m | Server listening on port 5001
+14:19:12 | [36mAUTH      [0m | USER_LOGIN_SUCCESS: ultra.boy7@gmail.com
+14:19:12 | [36mSYSTEM    [0m | New session started: 47d3247a-1e7c-4eca-9d62-e5264e698be6
+14:19:12 | [32mCHAT      [0m | New session initialized instantly
+14:19:12 | [36mSYSTEM    [0m | Socket connected: eXR_YKyRV2PAZ_fPAAAB
+14:19:12 | [36mDB        [0m | Got 4 courses from Neo4j curriculum graph (attempt 1/3)
+14:19:12 | [36mSYSTEM    [0m | Socket eXR_YKyRV2PAZ_fPAAAB joined room: 69c25cfcf8e530c68e45d30f
+14:20:06 | [32mSYSTEM    [0m | Injected memory for 69c25cfcf8e530c68e45d30f (beginner)
+14:20:06 | [36mCHAT      [0m | [ToT DEBUG] Raw criticalThinkingEnabled from client: false (type: boolean)
+14:20:06 | [36mCHAT      [0m | [ToT DEBUG] userRequestedToT captured: false
+14:20:06 | [36mCHAT      [0m | Message received (Tutor: undefined, Critical: false)
+14:20:06 | [36mCHAT      [0m | User metadata audit logged.
+14:20:06 | [36mCHAT      [0m | Processing query: "Hello, what is DBMS?..."
+14:20:06 | [36mSEMANTIC_R[0m | No confident match for "Hello, what is DBMS?" — defaulting
+14:20:06 | [36mCHAT      [0m | Semantic routing: CONCEPTUAL_EXPLANATION (confidence: 0.500)
+14:20:07 | [36mLLM_ROUTER[0m | [sglang_router] tools=[] reason="Simple definition, can be answered from training data." (779ms)
+14:20:07 | [36mAI        [0m | Checking Ollama health at: 'http://localhost:11434'
+14:20:07 | [32mAI        [0m | Ollama healthy at http://localhost:11434
+14:20:07 | [36mAI        [0m | [SGLang] PRIORITY-1 route → endpoint=chat model=Qwen/Qwen2.5-7B-Instruct-AWQ
+14:20:07 | [36mCHAT      [0m | [INTENT DEBUG] useWebSearch=false, useAcademicSearch=false, deepResearchMode=undefined, isKgRealtimeEnabled=false, semanticIntent=CONCEPTUAL_EXPLANATION
+14:20:07 | [36mCHAT      [0m | [INTENT DEBUG] Semantic intent CONCEPTUAL_EXPLANATION → 'chat'
+14:20:07 | [36mAI        [0m | [CRITICAL_PATH] PATH_B standard — user=69c25cfcf8e530c68e45d30f semantic=CONCEPTUAL_EXPLANATION(0.50) complexity=0
+14:20:07 | [36mAI        [0m | Query Routing via sglang...
+14:20:07 | [36mAI        [0m | [SGLang] Token budget: input≈564 + completion=8192 ≈ 8756 / 16384
+14:20:07 | [36mAI        [0m | [SGLang] stream → endpoint=chat model=Qwen/Qwen2.5-7B-Instruct-AWQ
+14:20:14 | [32mAI        [0m | [SGLang] stream complete (2185 chars)
+14:20:14 | [36mPERF      [0m | logPerformance {"routingTime":6,"llmTime":15208,"toolTime":0,"dbTime":0,"redisTime":0,"totalTime":8475} meta={"route":"chat.message","sessionId":"47d3247a-1e7c-4eca-9d62-e5264e698be6","userId":"69c25cfcf8e530c68e45d30f","queryType":"simple","intent":"chat","reasoningDepth":1,"llmCallCount":1,"tokenUsageEstimate":547,"branchCount":1,"toolCalls":0}
+14:20:14 | [36mAI        [0m | [CRITICAL_PATH] PATH_B done — totalMs=8476 llmMs=7606
+14:20:14 | [36mSYSTEM    [0m | XP Awarded: 83 (Multiplier: 1x)
+14:21:07 | [36mSYSTEM    [0m | New session started: c9929a9f-7a17-42c9-b5bb-e3f439080f5b
+14:21:07 | [32mCHAT      [0m | New session initialized instantly
+14:21:07 | [36mDB        [0m | Got 4 courses from Neo4j curriculum graph (attempt 1/3)
+14:21:30 | [36mCHAT      [0m | [ToT DEBUG] Raw criticalThinkingEnabled from client: false (type: boolean)
+14:21:30 | [36mCHAT      [0m | [ToT DEBUG] userRequestedToT captured: false
+14:21:30 | [36mCHAT      [0m | Resolved Tutor mode type: general_socratic
+14:21:30 | [36mCHAT      [0m | Message received (Tutor: true, Critical: false)
+14:21:30 | [36mCHAT      [0m | User metadata audit logged.
+14:21:30 | [36mCHAT      [0m | Processing query: "I want to learn about React hooks...."
+14:21:30 | [36mAI        [0m | [SGLang] PRIORITY-1 route → endpoint=chat model=Qwen/Qwen2.5-7B-Instruct-AWQ
+14:21:30 | [36mCHAT      [0m | [INTENT DEBUG] useWebSearch=false, useAcademicSearch=false, deepResearchMode=undefined, isKgRealtimeEnabled=false, semanticIntent=none
+14:21:30 | [33mAI        [0m | Gemini call failed: API key is invalid or unauthorized
+14:21:30 | [31mERROR     [0m | Start session error: [GoogleGenerativeAI Error]: Error fetching from https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent: [400 Bad Request] API key expired. Please renew the API key. [{"@type":"type.googleapis.com/google.rpc.ErrorInfo","reason":"API_KEY_INVALID","domain":"googleapis.com","metadata":{"service":"generativelanguage.googleapis.com"}},{"@type":"type.googleapis.com/google.rpc.LocalizedMessage","locale":"en-US","message":"API key expired. Please renew the API key."}]
+[31mCAUSE    | [GoogleGenerativeAI Error]: Error fetching from https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent: [400 Bad Request] API key expired. Please renew the API key. [{"@type":"type.googleapis.com/google.rpc.ErrorInfo","reason":"API_KEY_INVALID","domain":"googleapis.com","metadata":{"service":"generativelanguage.googleapis.com"}},{"@type":"type.googleapis.com/google.rpc.LocalizedMessage","locale":"en-US","message":"API key expired. Please renew the API key."}][0m
+14:21:30 | [36mSYSTEM    [0m | Triggering memory analysis (msg 2)
+14:21:30 | [36mSYSTEM    [0m | Background analysis for session c9929a9f-7a17-42c9-b5bb-e3f439080f5b
+14:21:30 | [33mAI        [0m | Gemini call failed: API key is invalid or unauthorized
+14:21:30 | [31mERROR     [0m | Analysis failed for c9929a9f-7a17-42c9-b5bb-e3f439080f5b
+[31mCAUSE    | [GoogleGenerativeAI Error]: Error fetching from https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash-exp:generateContent: [400 Bad Request] API key expired. Please renew the API key. [{"@type":"type.googleapis.com/google.rpc.ErrorInfo","reason":"API_KEY_INVALID","domain":"googleapis.com","metadata":{"service":"generativelanguage.googleapis.com"}},{"@type":"type.googleapis.com/google.rpc.LocalizedMessage","locale":"en-US","message":"API key expired. Please renew the API key."}][0m
+14:22:22 | [36mSYSTEM    [0m | New session started: 14d57d8c-e6c2-49c5-8b4e-6fc3110148d1
+14:22:22 | [32mCHAT      [0m | New session initialized instantly
+14:22:22 | [36mSYSTEM    [0m | New session started: 22bc45ba-6f86-4222-b3e3-76f036c8d7f1
+14:22:22 | [32mCHAT      [0m | New session initialized instantly
+14:22:22 | [36mSYSTEM    [0m | New session started: 650932d3-c4d1-4f15-9183-236a95d74fd1
+14:22:22 | [32mCHAT      [0m | New session initialized instantly
+14:22:22 | [36mDB        [0m | Got 4 courses from Neo4j curriculum graph (attempt 1/3)
