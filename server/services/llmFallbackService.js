@@ -91,6 +91,7 @@ function invalidateOllamaHealth() {
 function hasApiKey(provider, userKeys = {}) {
     switch (provider) {
         case 'gemini': return Boolean(userKeys.gemini || process.env.GEMINI_API_KEY);
+        case 'groq':   return Boolean(userKeys.groq   || process.env.GROQ_API_KEY);
         case 'ollama': return true; // no key needed
         default:       return false;
     }
@@ -99,6 +100,7 @@ function hasApiKey(provider, userKeys = {}) {
 function getApiKey(provider, userKeys = {}) {
     switch (provider) {
         case 'gemini': return userKeys.gemini || process.env.GEMINI_API_KEY;
+        case 'groq':   return userKeys.groq   || process.env.GROQ_API_KEY;
         default:       return null;
     }
 }
@@ -287,7 +289,16 @@ async function getFastModel(userApiKeys = {}, ollamaUrlHint = null) {
         };
     }
 
-    // 2) Gemini — ONLY if admin has explicitly validated the key
+    // 2) Groq — fast, free tier, no validation gate needed
+    if (process.env.GROQ_API_KEY) {
+        return {
+            provider: 'groq',
+            model: process.env.GROQ_MODEL || 'llama-3.1-8b-instant',
+            apiKey: process.env.GROQ_API_KEY,
+        };
+    }
+
+    // 3) Gemini — ONLY if admin has explicitly validated the key
     if (process.env.GEMINI_API_VALIDATED === 'true' && hasApiKey('gemini', userApiKeys)) {
         return {
             provider: 'gemini',
@@ -325,6 +336,20 @@ async function callFast({ prompt, systemPrompt = null, userApiKeys = {}, ollamaU
         const text = resp.data?.choices?.[0]?.message?.content?.trim() || '';
         if (!text) throw new Error('SGLang fast call returned empty response');
         return text;
+    }
+
+    // Groq uses its own SDK
+    if (fast.provider === 'groq') {
+        const groqService = require('./groqService');
+        const messages = [];
+        if (systemPrompt) messages.push({ role: 'system', content: systemPrompt });
+        messages.push({ role: 'user', content: prompt });
+        return groqService.generateContentWithHistory([], prompt, systemPrompt, {
+            model: fast.model,
+            apiKey: fast.apiKey,
+            maxOutputTokens: options.maxOutputTokens ?? 2048,
+            temperature: options.temperature ?? 0.3,
+        });
     }
 
     const svc = getServiceForProvider(fast.provider);

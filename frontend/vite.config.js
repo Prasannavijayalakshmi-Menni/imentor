@@ -2,6 +2,9 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
+// Keep local frontend launches in Edge unless the caller explicitly chooses another browser.
+process.env.BROWSER ||= 'edge'
+
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react()],
@@ -9,14 +12,15 @@ export default defineConfig({
   server: {
     port: 3005,
     host: '0.0.0.0',
+    open: true,
     proxy: {
       '/api': {
-        target: 'http://localhost:5005',
+        target: 'http://localhost:5001',
         changeOrigin: true,
         secure: false,
       },
       '/socket.io': {
-        target: 'http://localhost:5005',
+        target: 'http://localhost:5001',
         changeOrigin: true,
         secure: false,
         ws: true,   // proxy WebSocket upgrades

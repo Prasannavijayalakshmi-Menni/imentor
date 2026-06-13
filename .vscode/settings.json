@@ -1,0 +1,8 @@
+{
+  "workbench.browser.openLocalhostLinks": false,
+  "workbench.externalBrowser": "edge",
+  "livePreview.openPreviewTarget": "External Browser",
+  "livePreview.customExternalBrowser": "Edge",
+  "livePreview.useIntegratedBrowser": false,
+  "python.terminal.activateEnvironment": false
+}

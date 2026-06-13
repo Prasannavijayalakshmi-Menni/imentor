@@ -33,6 +33,8 @@ const allowedMimeTypes = {
     'video/quicktime': { type: 'video', processor: 'media' },
     'image/png': { type: 'image', processor: 'media' },
     'image/jpeg': { type: 'image', processor: 'media' },
+    'image/jpg': { type: 'image', processor: 'media' },
+    'image/webp': { type: 'image', processor: 'media' },
 };
 const allowedExtensions = Object.keys(allowedMimeTypes).flatMap(mime => {
     const extMap = { 'application/pdf': '.pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document': '.docx', /* etc */ };
@@ -148,9 +150,14 @@ router.post('/', upload.single('file'), validateFileUploadMeta, async (req, res)
                 let pythonEndpoint = '';
                 let pythonPayload = {};
 
+                let rawTextFilePath = null;
+
                 if (processor === 'ai_core') {
                     pythonEndpoint = '/add_document';
                     pythonPayload = { user_id: userId.toString(), file_path: serverPath, original_name: originalName };
+                    if (['.txt', '.md'].includes(path.extname(serverPath).toLowerCase())) {
+                        rawTextFilePath = serverPath;
+                    }
                 } else if (processor === 'media') {
                     pythonEndpoint = '/process_media_file';
                     pythonPayload = { file_path: serverPath, media_type: type };
@@ -162,11 +169,45 @@ router.post('/', upload.single('file'), validateFileUploadMeta, async (req, res)
                     { timeout: 600000 }
                 );
 
-                const numChunks = extractionResponse.data?.num_chunks_added_to_qdrant ?? 0;
+                let textContent = extractionResponse.data?.raw_text_for_analysis
+                    || extractionResponse.data?.text_content
+                    || '';
+                if (!textContent && rawTextFilePath) {
+                    textContent = await fs.readFile(rawTextFilePath, 'utf8').catch(() => '');
+                }
+                let numChunks = extractionResponse.data?.num_chunks_added_to_qdrant ?? 0;
+
+                if (processor === 'media' && textContent.trim()) {
+                    const indexResponse = await axios.post(
+                        `${pythonServiceUrl}/add_document`,
+                        {
+                            user_id: userId.toString(),
+                            file_path: '',
+                            original_name: originalName,
+                            text_content_override: textContent
+                        },
+                        { timeout: 600000 }
+                    );
+                    numChunks = indexResponse.data?.num_chunks_added_to_qdrant ?? numChunks;
+                }
+
                 log.success('SYSTEM', `[Upload] Indexed "${originalName}" → ${numChunks} chunks in Qdrant (user ${userId})`);
 
-                await KnowledgeSource.updateOne({ _id: newSource._id }, { $set: { status: 'completed' } });
-                await Job.updateOne({ _id: newJob._id }, { $set: { status: 'completed' } });
+                await KnowledgeSource.updateOne(
+                    { _id: newSource._id },
+                    {
+                        $set: {
+                            status: numChunks > 0 ? 'completed' : 'failed',
+                            textContent,
+                            kgStatus: 'skipped_no_chunks',
+                            ...(numChunks > 0 ? {} : { failureReason: 'No searchable chunks were generated from this file.' })
+                        }
+                    }
+                );
+                await Job.updateOne(
+                    { _id: newJob._id },
+                    { $set: numChunks > 0 ? { status: 'completed' } : { status: 'failed', error: 'No searchable chunks were generated from this file.' } }
+                );
 
                 // Document analysis — not needed at this point, reserved for future
                 // const text_content = extractionResponse.data?.text_content
@@ -224,6 +265,49 @@ router.post('/', upload.single('file'), validateFileUploadMeta, async (req, res)
         }
 }
 
+    }
+});
+
+// ─── Image Upload for Chat Context ─────────────────────────────────────
+// POST /api/upload/image
+// Uploads an image, runs vision analysis, returns base64 + description for session context
+const imageUpload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 10 * 1024 * 1024 }, // 10MB
+    fileFilter: (req, file, cb) => {
+        const allowed = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
+        if (allowed.includes(file.mimetype.toLowerCase())) cb(null, true);
+        else cb(new Error('Only JPG, PNG, JPEG, WEBP images are supported.'));
+    }
+});
+
+router.post('/image', authMiddleware, imageUpload.single('image'), async (req, res) => {
+    try {
+        if (!req.file) return res.status(400).json({ message: 'No image file provided.' });
+
+        const { mimetype, buffer } = req.file;
+        const base64Data = buffer.toString('base64');
+        const { action } = req.body; // optional: 'explain' | 'quiz' | 'notes' | 'ask'
+
+        const { extractImageContext } = require('../services/imageVisionService');
+        const imageContext = await extractImageContext(base64Data, mimetype, {
+            apiKey: process.env.GROQ_API_KEY,
+            geminiApiKey: process.env.GEMINI_API_KEY,
+        });
+
+        log.success('AI', `[ImageUpload] Image analyzed for user ${req.user._id} (${imageContext.description.length} chars)`);
+
+        res.json({
+            success: true,
+            imageContext: {
+                ...imageContext,
+                base64: base64Data,   // returned so frontend can store in session
+                action: action || 'ask',
+            }
+        });
+    } catch (error) {
+        log.error('AI', `Image upload/analysis error: ${error.message}`);
+        res.status(500).json({ message: error.message || 'Failed to process image.' });
     }
 });
 

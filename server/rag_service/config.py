@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 
 # --- Load .env from the parent 'server' directory ---
 dotenv_path = os.path.join(os.path.dirname(__file__), '..', '.env')
-load_dotenv(dotenv_path=dotenv_path)
+load_dotenv(dotenv_path=dotenv_path, override=True)
 
 
 class JsonFormatterWithMilliseconds(jsonlogger.JsonFormatter):
@@ -120,16 +120,16 @@ LOGGING_FORMAT     = '%(asctime)s - %(levelname)s - [%(name)s:%(lineno)d] - %(me
 GEMINI_API_KEY = os.getenv('GEMINI_API_KEY')
 GEMINI_MODEL_NAME = os.getenv('GEMINI_MODEL', 'gemini-2.0-flash')
 
-# Gemini is ONLY used when the admin has explicitly validated the key.
-# A key that is the placeholder value 'your_openai_api_key' or similar is
-# treated as unvalidated. Set GEMINI_API_VALIDATED=true in .env after
-# confirming the key works in the admin panel.
 _gemini_raw_key = GEMINI_API_KEY or ''
 _GEMINI_PLACEHOLDER = _gemini_raw_key in ('', 'your_gemini_api_key', 'your_openai_api_key', 'sk-...')
 GEMINI_VALIDATED = (
     not _GEMINI_PLACEHOLDER and
     os.getenv('GEMINI_API_VALIDATED', 'false').lower() == 'true'
 )
+
+# --- Groq (primary LLM fallback when SGLang/Gemini unavailable) ---
+GROQ_API_KEY = os.getenv('GROQ_API_KEY')
+GROQ_MODEL_NAME = os.getenv('GROQ_MODEL', 'llama-3.1-8b-instant')
 
 # SGLang — primary LLM for all generation tasks (course material, study Qs, skill tree)
 SGLANG_ENABLED      = os.getenv('SGLANG_ENABLED', 'true').lower() == 'true'

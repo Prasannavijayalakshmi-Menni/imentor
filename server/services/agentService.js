@@ -854,17 +854,27 @@ async function processAgenticRequest(
     apiKey,
   } = requestContext;
 
-  const llmService = llmProvider === "ollama" ? ollamaService
-                    : llmProvider === "sglang" ? null  // answer generation uses llmStreamingService
+  // Remap sglang → groq when SGLang is not deployed
+  const effectiveProvider = (llmProvider === 'sglang' && process.env.SGLANG_ENABLED !== 'true')
+    ? 'groq' : llmProvider;
+
+  const groqService = require('./groqService');
+  const llmService = effectiveProvider === "ollama" ? ollamaService
+                    : effectiveProvider === "groq" ? groqService
+                    : effectiveProvider === "sglang" ? null
                     : geminiService;
 
   const llmOptions = {
-    ...(llmProvider === "ollama" && {
+    ...(effectiveProvider === "ollama" && {
       model: ollamaModel || process.env.OLLAMA_DEFAULT_MODEL || 'qwen3.5:9b',
       think: true,
     }),
-    ...(llmProvider === "sglang" && { model: process.env.SGLANG_CHAT_MODEL || 'Qwen/Qwen2.5-7B-Instruct-AWQ' }),
-    ...(llmProvider === "gemini" && { geminiModel: requestContext.geminiModel || process.env.GEMINI_MODEL || 'gemini-2.0-flash' }),
+    ...(effectiveProvider === "groq" && {
+      model: process.env.GROQ_MODEL || 'llama-3.1-8b-instant',
+      apiKey: process.env.GROQ_API_KEY,
+    }),
+    ...(effectiveProvider === "sglang" && { model: process.env.SGLANG_CHAT_MODEL || 'Qwen/Qwen2.5-7B-Instruct-AWQ' }),
+    ...(effectiveProvider === "gemini" && { geminiModel: requestContext.geminiModel || process.env.GEMINI_MODEL || 'gemini-2.0-flash' }),
     apiKey: apiKey,
     ollamaUrl: ollamaUrl,
   };
@@ -985,17 +995,17 @@ async function processAgenticRequest(
 
       const isThinkingModel = /qwen3|qwq|deepseek.*r1|gemma3|gemma-3/i.test(llmOptions.model || llmOptions.geminiModel || '');
 
-      if (llmProvider === 'gemini' || llmProvider === 'groq' || llmProvider === 'anthropic' || llmProvider === 'mistral') {
+      if (effectiveProvider === 'gemini' || effectiveProvider === 'groq' || effectiveProvider === 'anthropic' || effectiveProvider === 'mistral') {
         directAnswer = await llmStreamingService.streamCompletion({
           messages: messagesForStreaming,
-          provider: llmProvider,
+          provider: effectiveProvider,
           model: llmOptions.geminiModel || llmOptions.model,
           apiKey: llmOptions.apiKey,
           systemPrompt: finalSystemPrompt,
           onToken: onToken,
           options: { ...llmOptions, handleThinkingTags: isThinkingModel }
         });
-      } else if (llmProvider === 'ollama') {
+      } else if (effectiveProvider === 'ollama') {
         // Ollama uses its own streamChat which handles thinking models natively
         directAnswer = await ollamaService.streamChat(
           chatHistory,
@@ -1010,7 +1020,7 @@ async function processAgenticRequest(
             }
           }
         );
-      } else if (llmProvider === 'sglang') {
+      } else if (effectiveProvider === 'sglang') {
         directAnswer = await llmStreamingService.streamCompletion({
           messages: messagesForStreaming,
           provider: 'sglang',
@@ -1064,7 +1074,8 @@ async function processAgenticRequest(
       }
     }
 
-    const thinkingMatch = directAnswer.match(/<thinking>([\s\S]*?)<\/thinking>/i);
+    const thinkingMatch = (typeof directAnswer === 'string' ? directAnswer : directAnswer?.finalAnswer || directAnswer?.text || String(directAnswer || '')).match(/<thinking>([\s\S]*?)<\/thinking>/i);
+    directAnswer = typeof directAnswer === 'string' ? directAnswer : directAnswer?.finalAnswer || directAnswer?.text || String(directAnswer || '');
     const thinking = thinkingMatch ? thinkingMatch[1].trim() : null;
     const mainContent = thinking
       ? directAnswer.replace(/<thinking>[\s\S]*?<\/thinking>\s*/i, "").trim()
@@ -1171,7 +1182,7 @@ async function processAgenticRequest(
     );
 
     let finalAnswerWithThinking;
-    if (llmProvider === 'sglang') {
+    if (effectiveProvider === 'sglang') {
       // SGLang: llmService is null — use streaming service or direct REST
       if (onToken) {
         const synthMessages = [

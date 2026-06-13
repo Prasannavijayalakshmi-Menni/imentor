@@ -350,8 +350,23 @@ async function handle(res, ctx) {
         : knowledgeStateService.getAcknowledgmentPrefix(userId, query).catch(() => null);
 
     const agentStart = Date.now();
+
+    // Inject image context into query if image was uploaded this turn
+    let effectiveQuery = query.trim();
+    if (ctx.imageContext?.hasImage && ctx.imageContext?.description) {
+        const action = ctx.imageContext.action || 'ask';
+        const actionPrompts = {
+            explain: 'Explain this image in detail for a student.',
+            quiz:    'Generate 5 quiz questions based on this image.',
+            notes:   'Create structured study notes from this image.',
+            ask:     query.trim() || 'What is shown in this image?',
+        };
+        const imagePrompt = actionPrompts[action] || actionPrompts.ask;
+        effectiveQuery = `[IMAGE CONTEXT]:\n${ctx.imageContext.description}\n\n[STUDENT QUESTION]: ${imagePrompt}`;
+    }
+
     const agentResponse = await processAgenticRequest(
-        query.trim(),
+        effectiveQuery,
         historyForLlm,
         finalSystemPrompt,
         { ...requestContext, forceSimple: simpleFastPath || (queryIntent === 'chat' && !requestContext.isWebSearchEnabled && !requestContext.isAcademicSearchEnabled && !documentContextName) },

@@ -73,17 +73,23 @@ async function streamCompletion({
     }
 
     try {
+        // Remap sglang → groq when SGLang is not deployed
+        const effectiveProvider = (provider === 'sglang' && process.env.SGLANG_ENABLED !== 'true')
+            ? 'groq' : provider;
+        const effectiveApiKey = effectiveProvider === 'groq' ? (apiKey || process.env.GROQ_API_KEY) : apiKey;
+        const effectiveModel = effectiveProvider === 'groq' ? (process.env.GROQ_MODEL || 'llama-3.1-8b-instant') : model;
+
         let result;
-        if (provider === 'gemini') {
-            result = await streamGemini({ messages, model, apiKey, systemPrompt, onToken: finalOnToken, options });
-        } else if (provider === 'groq') {
-            result = await streamGroq({ messages, model, apiKey, systemPrompt, onToken: finalOnToken, options });
-        } else if (provider === 'ollama') {
-            result = await streamOllama({ messages, model, systemPrompt, onToken: finalOnToken, options });
-        } else if (provider === 'sglang') {
-            result = await streamSGLang({ messages, model, systemPrompt, onToken: finalOnToken, options });
+        if (effectiveProvider === 'gemini') {
+            result = await streamGemini({ messages, model: effectiveModel, apiKey: effectiveApiKey, systemPrompt, onToken: finalOnToken, options });
+        } else if (effectiveProvider === 'groq') {
+            result = await streamGroq({ messages, model: effectiveModel, apiKey: effectiveApiKey, systemPrompt, onToken: finalOnToken, options });
+        } else if (effectiveProvider === 'ollama') {
+            result = await streamOllama({ messages, model: effectiveModel, systemPrompt, onToken: finalOnToken, options });
+        } else if (effectiveProvider === 'sglang') {
+            result = await streamSGLang({ messages, model: effectiveModel, systemPrompt, onToken: finalOnToken, options });
         } else {
-            throw new Error(`Streaming not implemented for provider: ${provider}`);
+            throw new Error(`Streaming not implemented for provider: ${effectiveProvider}`);
         }
 
         // Flush remaining buffer if using thinking wrapper

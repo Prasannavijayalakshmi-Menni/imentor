@@ -19,5 +19,19 @@
     "resolvedIntent": "ACADEMIC_SEARCH",
     "resolvedBy": "routing_waterfall",
     "timestamp": "2026-03-29T19:25:47.844Z"
+  },
+  {
+    "query": "what is RAG",
+    "semanticConf": 0.5,
+    "resolvedIntent": "ACADEMIC_SEARCH",
+    "resolvedBy": "routing_waterfall",
+    "timestamp": "2026-05-25T05:55:55.112Z"
+  },
+  {
+    "query": "what is ml",
+    "semanticConf": 0.5,
+    "resolvedIntent": "ACADEMIC_SEARCH",
+    "resolvedBy": "routing_waterfall",
+    "timestamp": "2026-05-26T05:07:47.351Z"
   }
 ]

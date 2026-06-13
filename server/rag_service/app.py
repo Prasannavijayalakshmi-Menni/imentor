@@ -1,7 +1,12 @@
 import os
 import sys
 import traceback
-import resource as _resource
+try:
+    import resource as _resource
+    _RESOURCE_AVAILABLE = True
+except ImportError:
+    _resource = None  # Windows — resource module not available
+    _RESOURCE_AVAILABLE = False
 import asyncio
 import logging
 import uuid
@@ -60,9 +65,8 @@ try:
     from stt_service import transcribe_audio
     import document_generator
     import podcast_generator
-    from google import genai
-    from google.genai import types as genai_types
-    # Groq removed — using Ollama + Gemini only
+    from groq import Groq as GroqClient
+    # Gemini removed — using Groq as primary LLM
     from prompts import (
         CODE_ANALYSIS_PROMPT_TEMPLATE,
         TEST_CASE_GENERATION_PROMPT_TEMPLATE,
@@ -91,38 +95,32 @@ try:
         def run_crewai_research(topic: str):
             return {"status": "error", "message": "CrewAI not available in this environment."}
 
-    if config.GEMINI_API_KEY:
-        _gemini_client = genai.Client(api_key=config.GEMINI_API_KEY)
-        _safety_settings = [
-            genai_types.SafetySetting(category="HARM_CATEGORY_HARASSMENT",        threshold="BLOCK_MEDIUM_AND_ABOVE"),
-            genai_types.SafetySetting(category="HARM_CATEGORY_HATE_SPEECH",       threshold="BLOCK_MEDIUM_AND_ABOVE"),
-            genai_types.SafetySetting(category="HARM_CATEGORY_SEXUALLY_EXPLICIT", threshold="BLOCK_MEDIUM_AND_ABOVE"),
-            genai_types.SafetySetting(category="HARM_CATEGORY_DANGEROUS_CONTENT", threshold="BLOCK_MEDIUM_AND_ABOVE"),
-        ]
-        LLM_MODEL = config.GEMINI_MODEL_NAME
+    if config.GROQ_API_KEY:
+        _groq_client = GroqClient(api_key=config.GROQ_API_KEY)
+        LLM_MODEL = config.GROQ_MODEL_NAME
     else:
-        _gemini_client = None
+        _groq_client = None
         LLM_MODEL = None
-        logging.getLogger(__name__).error("GEMINI_API_KEY not found, AI features will fail.")
+        logging.getLogger(__name__).error("GROQ_API_KEY not found, AI features will fail.")
 
-    # --- Cached Gemini client instances per API key (thread-safe) ---
-    _genai_clients: dict = {}
+    # --- Cached Groq client instances per API key (thread-safe) ---
+    _groq_clients: dict = {}
 
-    def get_genai_client(api_key: str):
-        """Return a cached genai.Client for this API key, creating one if needed."""
-        if api_key not in _genai_clients:
-            _genai_clients[api_key] = genai.Client(api_key=api_key)
-        return _genai_clients[api_key]
+    def get_groq_client(api_key: str):
+        """Return a cached GroqClient for this API key, creating one if needed."""
+        if api_key not in _groq_clients:
+            _groq_clients[api_key] = GroqClient(api_key=api_key)
+        return _groq_clients[api_key]
 
     def llm_wrapper(prompt: str, api_key: str = None) -> str:
-        key_to_use = api_key or config.GEMINI_API_KEY
+        key_to_use = api_key or config.GROQ_API_KEY
         if not key_to_use:
             raise ConnectionError("AI API Key is not configured for this request.")
 
-        if key_to_use.startswith("gsk_"):
+        client = get_groq_client(key_to_use)
+        model_to_use = config.GROQ_MODEL_NAME
+        for attempt in range(3):
             try:
-                client = Groq(api_key=key_to_use)
-                model_to_use = getattr(config, "GROQ_MODEL_NAME", "llama-3.3-70b-versatile")
                 completion = client.chat.completions.create(
                     messages=[{"role": "user", "content": prompt}],
                     model=model_to_use,
@@ -130,24 +128,7 @@ try:
                 )
                 return completion.choices[0].message.content or ""
             except Exception as e:
-                logging.getLogger(__name__).error(f"Groq generation failed in llm_wrapper: {e}")
-                raise
-
-        client = get_genai_client(key_to_use)
-        for attempt in range(3):
-            try:
-                response = client.models.generate_content(
-                    model=config.GEMINI_MODEL_NAME,
-                    contents=prompt,
-                    config=genai_types.GenerateContentConfig(safety_settings=_safety_settings),
-                )
-                if response.text:
-                    return response.text
-                else:
-                    logging.getLogger(__name__).warning("LLM returned empty response.")
-                    return ""
-            except Exception as e:
-                logging.getLogger(__name__).warning(f"LLM generation attempt {attempt + 1} failed: {e}")
+                logging.getLogger(__name__).warning(f"Groq generation attempt {attempt + 1} failed: {e}")
                 if attempt == 2:
                     raise
         return ""
@@ -317,6 +298,8 @@ _MEM_LIMIT_BYTES = 256 * 1024 * 1024
 _CPU_LIMIT_SECS  = 3
 
 def _sandbox_preexec():
+    if not _RESOURCE_AVAILABLE:
+        return  # Windows — resource limits not supported
     try:
         _resource.setrlimit(_resource.RLIMIT_AS,  (_MEM_LIMIT_BYTES, _MEM_LIMIT_BYTES))
         _resource.setrlimit(_resource.RLIMIT_CPU, (_CPU_LIMIT_SECS,  _CPU_LIMIT_SECS))
@@ -849,7 +832,7 @@ async def classify_intent(body: ClassifyIntentRequest):
         )
 
     route_info = _LABEL_TO_ROUTE.get(best_label, {"route": "standard", "category": "technical"})
-    latency_ms = round((time.perf_counter() - t0) * 1000, 1) if hasattr(time, 'perf_counter') else round((_time.perf_counter() - t0) * 1000, 1)
+    latency_ms = round((_time.perf_counter() - t0) * 1000, 1)
 
     logger.info(
         f"[ZSC] query='{body.query[:60]}' → label='{best_label}' "

@@ -40,7 +40,8 @@ router.post('/message', validateChatMessage, injectContextualMemory, async (req,
         systemPrompt: clientProvidedSystemInstruction, criticalThinkingEnabled,
         documentContextName, filter, bountyId, bountyAnswer, useReAct,
         deepResearchMode, tutorModeType, currentModulePathId,
-        isKgRealtimeEnabled, userExplicitlyDisabledWebSearch
+        isKgRealtimeEnabled, userExplicitlyDisabledWebSearch,
+        imageContext  // { base64, mimeType, description, action, hasImage }
     } = req.body;
 
     criticalThinkingEnabled = criticalThinkingEnabled === true;
@@ -481,9 +482,11 @@ router.post('/message', validateChatMessage, injectContextualMemory, async (req,
 
         const llmConfig = {
             llmProvider: chosenModel.provider,
+            sglangModel: chosenModel.provider === 'sglang' ? chosenModel.modelId : null,
+            sglangEndpoint: chosenModel.provider === 'sglang' ? chosenModel._sglangEndpoint || 'chat' : null,
             geminiModel: chosenModel.provider === 'gemini' ? chosenModel.modelId : null,
             ollamaModel: chosenModel.provider === 'ollama' ? (chosenModel.modelId.includes('/') ? chosenModel.modelId.split('/')[1] : chosenModel.modelId) : null,
-            groqModel: chosenModel.provider === 'groq' ? chosenModel.modelId : null,
+            groqModel: chosenModel.provider === 'groq' ? (process.env.GROQ_MODEL || 'llama-3.1-8b-instant') : null,
             apiKey: (user?.encryptedApiKey ? decrypt(user.encryptedApiKey) : null) ||
                 (chosenModel.provider === 'groq' ? process.env.GROQ_API_KEY : process.env.GEMINI_API_KEY),
             ollamaUrl: chosenModel.workingUrl || user?.ollamaUrl || process.env.OLLAMA_API_BASE_URL
@@ -581,6 +584,7 @@ Output style:
             capturePerformance, captureDebugFromResponse, captureRedisStateFromCache,
             debugEnabled,
             contextualMemory: req.contextualMemory,
+            imageContext: imageContext || null,  // image uploaded in this turn
             // ── New tracing/routing fields ──────────────────────────────────────────
             isKgRealtimeEnabled:           !!isKgRealtimeEnabled,          // Issue 1.1
             userRequestedToT,                                               // Issue 1.2

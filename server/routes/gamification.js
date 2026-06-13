@@ -359,15 +359,19 @@ Topic: ${topic}`;
             }
         }
 
-        // Fallback to Gemini if Ollama failed or if Gemini was selected
+        // Fallback to Groq if Ollama failed or if another provider was selected
         if (!generationSuccess) {
             try {
-                // log.info('SYSTEM', "Attempting diagnostics with Gemini...");
-                response = await geminiService.generateContentWithHistory([], prompt);
+                const apiKey = process.env.GROQ_API_KEY;
+                if (!apiKey) throw new Error('Groq API key not configured');
+                response = await groqService.generateContentWithHistory([], prompt, null, {
+                    model: 'llama-3.1-8b-instant',
+                    apiKey
+                });
                 generationSuccess = true;
-                log.success('AI', 'Gemini diagnostic generation successful');
-            } catch (geminiError) {
-                log.error('AI', 'Gemini diagnostic generation failed', geminiError);
+                log.success('AI', 'Groq diagnostic generation successful');
+            } catch (groqError) {
+                log.error('AI', 'Groq diagnostic generation failed', groqError);
             }
         }
 
@@ -482,15 +486,19 @@ Format your response as JSON only — no extra text:
             }
         }
 
-        // Fallback to Gemini if Ollama failed or if Gemini was selected
+        // Fallback to Groq if Ollama failed or if another provider was selected
         if (!generationSuccess) {
             try {
-                // log.info('AI', 'Attempting assessment with Gemini...');
-                response = await geminiService.generateContentWithHistory([], prompt);
+                const apiKey = process.env.GROQ_API_KEY;
+                if (!apiKey) throw new Error('Groq API key not configured');
+                response = await groqService.generateContentWithHistory([], prompt, null, {
+                    model: 'llama-3.1-8b-instant',
+                    apiKey
+                });
                 generationSuccess = true;
-                log.success('AI', 'Gemini assessment successful');
-            } catch (geminiError) {
-                log.error('AI', 'Gemini assessment failed', geminiError);
+                log.success('AI', 'Groq assessment successful');
+            } catch (groqError) {
+                log.error('AI', 'Groq assessment failed', groqError);
             }
         }
 
@@ -620,15 +628,19 @@ Generate exactly ${totalLevels} UNIQUE levels for: ${topic}`;
                 }
             }
 
-            // Fallback to Gemini if previous provider failed or if Gemini was selected
+            // Fallback to Groq if previous provider failed
             if (!generationSuccess) {
                 try {
-                    log.info('AI', 'Attempting level generation with Gemini...');
-                    response = await geminiService.generateContentWithHistory([], prompt);
+                    const apiKey = process.env.GROQ_API_KEY;
+                    if (!apiKey) throw new Error('Groq API key not configured');
+                    response = await groqService.generateContentWithHistory([], prompt, null, {
+                        model: 'llama-3.1-8b-instant',
+                        apiKey
+                    });
                     generationSuccess = true;
-                    log.success('AI', 'Gemini level generation successful');
-                } catch (geminiError) {
-                    log.error('AI', 'Gemini failed', geminiError);
+                    log.success('AI', 'Groq level generation successful');
+                } catch (groqError) {
+                    log.error('AI', 'Groq level generation failed', groqError);
                 }
             }
 
@@ -816,15 +828,19 @@ JSON Structure (Return ONLY the array):
             }
         }
 
-        // Fallback to Gemini
+        // Fallback to Groq
         if (!generationSuccess) {
             try {
-                log.info('AI', 'Attempting level questions with Gemini...');
-                responseText = await geminiService.generateContentWithHistory([], prompt);
+                const apiKey = process.env.GROQ_API_KEY;
+                if (!apiKey) throw new Error('Groq API key not configured');
+                responseText = await groqService.generateContentWithHistory([], prompt, null, {
+                    model: 'llama-3.1-8b-instant',
+                    apiKey
+                });
                 generationSuccess = true;
-                log.success('AI', 'Gemini level questions generation successful');
-            } catch (geminiError) {
-                log.error('AI', 'Gemini failed', geminiError);
+                log.success('AI', 'Groq level questions generation successful');
+            } catch (groqError) {
+                log.error('AI', 'Groq level questions generation failed', groqError);
             }
         }
 

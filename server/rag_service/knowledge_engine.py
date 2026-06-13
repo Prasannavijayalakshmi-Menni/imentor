@@ -9,7 +9,10 @@ from typing import Tuple, Optional
 
 # --- Tool Imports ---
 # REMOVE the local try/except blocks for imports. We now rely on config.
-from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
+try:
+    from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
+except ImportError:
+    PlaywrightTimeoutError = Exception  # fallback so except clause doesn't crash
 
 # --- THIS IS THE FIX: Import the central config ---
 import config

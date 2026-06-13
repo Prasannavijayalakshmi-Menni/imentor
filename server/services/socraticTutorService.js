@@ -81,7 +81,7 @@ const SUPPORT_LEVELS = {
  * Tries preferred provider first, then falls back through all available providers.
  */
 async function generateWithFallback(chatHistory, currentQuery, systemPrompt, llmConfig, additionalOptions = {}) {
-    const preferredProvider = llmConfig?.llmProvider || 'gemini';
+    const preferredProvider = llmConfig?.llmProvider || (process.env.SGLANG_ENABLED === 'true' ? 'sglang' : 'groq');
     const allProviders = ['sglang', 'gemini', 'groq', 'claude', 'openai', 'ollama'];
     const providers = [
         preferredProvider,
@@ -116,7 +116,7 @@ async function generateWithFallback(chatHistory, currentQuery, systemPrompt, llm
                     break;
                 case 'groq':
                     llmService = groqService;
-                    options.model = llmConfig.groqModel || process.env.GROQ_MODEL || 'llama-3.1-70b-versatile';
+                    options.model = process.env.GROQ_MODEL || llmConfig.groqModel || 'llama-3.1-8b-instant';
                     options.apiKey = llmConfig.groqApiKey || llmConfig.apiKey || process.env.GROQ_API_KEY;
                     break;
                 case 'claude':
@@ -278,30 +278,55 @@ function cleanResponse(text) {
         .trim();
 }
 
+function normalizeLlmConfig(llmConfig = {}) {
+    const provider = llmConfig.llmProvider || llmConfig.provider || (process.env.SGLANG_ENABLED === 'true' ? 'sglang' : 'groq');
+    return {
+        ...llmConfig,
+        llmProvider: provider,
+        apiKey: llmConfig.apiKey || llmConfig.groqApiKey || llmConfig.geminiApiKey || llmConfig.openaiApiKey || process.env.GROQ_API_KEY || process.env.GEMINI_API_KEY,
+        groqApiKey: llmConfig.groqApiKey || llmConfig.apiKey || process.env.GROQ_API_KEY,
+        geminiApiKey: llmConfig.geminiApiKey || llmConfig.apiKey || process.env.GEMINI_API_KEY,
+        ollamaUrl: llmConfig.ollamaUrl || process.env.OLLAMA_API_BASE_URL,
+        sglangEndpoint: llmConfig.sglangEndpoint || 'chat',
+        sglangModel: llmConfig.sglangModel || process.env.SGLANG_CHAT_MODEL,
+        groqModel: llmConfig.groqModel || process.env.GROQ_MODEL || 'llama-3.1-8b-instant',
+        geminiModel: llmConfig.geminiModel || process.env.GEMINI_MODEL || 'gemini-flash-latest'
+    };
+}
+
 /**
  * getLLMService — kept for backward compat with startSocraticSession streaming path.
  * All new code should use generateWithFallback() instead.
  */
 function getLLMService(llmConfig) {
     let llmService;
-    if (llmConfig.llmProvider === 'ollama') {
+    llmConfig = normalizeLlmConfig(llmConfig);
+    const provider = llmConfig.llmProvider || (process.env.SGLANG_ENABLED === 'true' ? 'sglang' : 'groq');
+
+    if (provider === 'sglang') {
+        llmService = require('./sglangService');
+    } else if (provider === 'ollama') {
         llmService = ollamaService;
-    } else if (llmConfig.llmProvider === 'groq') {
+    } else if (provider === 'groq') {
         llmService = groqService;
-    } else if (llmConfig.llmProvider === 'claude') {
+    } else if (provider === 'claude') {
         llmService = claudeService;
-    } else if (llmConfig.llmProvider === 'openai') {
+    } else if (provider === 'openai') {
         llmService = openaiService;
     } else {
         llmService = geminiService;
     }
 
     const llmOptions = {
-        ...(llmConfig.llmProvider === 'ollama' && { model: llmConfig.ollamaModel }),
-        ...(llmConfig.llmProvider === 'groq' && { model: llmConfig.groqModel }),
-        ...(llmConfig.llmProvider === 'gemini' && { geminiModel: llmConfig.geminiModel || process.env.GEMINI_MODEL }),
-        ...(llmConfig.llmProvider === 'claude' && { model: llmConfig.claudeModel }),
-        ...(llmConfig.llmProvider === 'openai' && { model: llmConfig.openaiModel }),
+        ...(provider === 'sglang' && {
+            endpoint: llmConfig.sglangEndpoint || 'chat',
+            model: llmConfig.sglangModel || process.env.SGLANG_CHAT_MODEL
+        }),
+        ...(provider === 'ollama' && { model: llmConfig.ollamaModel }),
+        ...(provider === 'groq' && { model: process.env.GROQ_MODEL || llmConfig.groqModel || 'llama-3.1-8b-instant' }),
+        ...(provider === 'gemini' && { geminiModel: llmConfig.geminiModel || process.env.GEMINI_MODEL }),
+        ...(provider === 'claude' && { model: llmConfig.claudeModel }),
+        ...(provider === 'openai' && { model: llmConfig.openaiModel }),
         apiKey: llmConfig.apiKey,
         ollamaUrl: llmConfig.ollamaUrl
     };
@@ -526,6 +551,7 @@ CRITICAL RULES:
  * Process the response loop
  */
 async function processTutorResponse(studentResponse, sessionId, llmConfig, onProgress, onToken = null, metadata = {}) {
+    llmConfig = normalizeLlmConfig(llmConfig);
     const state = await getTutorSessionState(sessionId);
     if (!state) return null;
 
@@ -1331,6 +1357,8 @@ function normalizeTutorSessionState(state = {}, sessionId = null) {
  * Session State Accessors
  */
 async function getTutorSessionState(sessionId) {
+    if (!redisClient || !redisClient.isOpen) return null;
+
     try {
         const stateStr = await redisClient.get(`tutor:session:${sessionId}`);
         if (!stateStr) return null;
@@ -1344,6 +1372,8 @@ async function getTutorSessionState(sessionId) {
 }
 
 async function setTutorSessionState(sessionId, state) {
+    if (!redisClient || !redisClient.isOpen) return false;
+
     try {
         const normalized = normalizeTutorSessionState(state, sessionId);
         await redisClient.setEx(`tutor:session:${sessionId}`, TUTOR_STATE_TTL, JSON.stringify(normalized));
@@ -1355,6 +1385,8 @@ async function setTutorSessionState(sessionId, state) {
 }
 
 async function clearTutorSessionState(sessionId) {
+    if (!redisClient || !redisClient.isOpen) return false;
+
     try {
         await redisClient.del(`tutor:session:${sessionId}`);
         return true;

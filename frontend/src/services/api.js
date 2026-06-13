@@ -703,6 +703,18 @@ const api = {
     });
     return response.data; // { text: string, language: string }
   },
+
+  // ===== Image Vision Upload =====
+  uploadImage: async (file, action = 'ask') => {
+    const formData = new FormData();
+    formData.append('image', file);
+    formData.append('action', action);
+    const response = await apiClient.post('/upload/image', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+      timeout: 60000,
+    });
+    return response.data; // { success, imageContext: { base64, mimeType, description, action, hasImage } }
+  },
 };
 
 

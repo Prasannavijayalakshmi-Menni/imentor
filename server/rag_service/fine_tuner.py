@@ -17,7 +17,7 @@ from transformers import (
     pipeline
 )
 from peft import LoraConfig, get_peft_model, PeftModel
-from trl import SFTTrainer
+# trl imported lazily inside run_fine_tuning to avoid Windows encoding crash at startup
 
 logger = logging.getLogger(__name__)
 
@@ -111,6 +111,7 @@ def run_fine_tuning(dataset_path: str, model_tag_to_update: str, job_id: str):
 
         # 5. Train
         logger.info("Step 3/6: Training...")
+        from trl import SFTTrainer
         training_args = TrainingArguments(
             output_dir=ADAPTER_DIR,
             num_train_epochs=3,

@@ -45,6 +45,10 @@ const quizUpload = multer({
 });
 
 async function getApiKeyForRequest(userId) {
+  if (process.env.GROQ_API_KEY && process.env.GROQ_API_KEY !== "your_groq_api_key_here") {
+    return process.env.GROQ_API_KEY;
+  }
+
   try {
     const user = await User.findById(userId).select(
       "+encryptedApiKey preferredLlmProvider"
@@ -52,13 +56,17 @@ async function getApiKeyForRequest(userId) {
 
     const decryptedUserKey = (user && user.encryptedApiKey) ? decrypt(user.encryptedApiKey) : null;
     const providerResolution = await resolveProviderByPreference({
-      preferredProvider: user?.preferredLlmProvider || 'local_llm',
+      preferredProvider: user?.preferredLlmProvider || 'groq',
       userApiKey: decryptedUserKey,
       userOllamaUrl: null,
       skipOllamaHealthCheck: true,
     });
 
     if (providerResolution.apiKey) return providerResolution.apiKey;
+
+    if (process.env.GROQ_API_KEY && process.env.GROQ_API_KEY !== "your_groq_api_key_here") {
+      return process.env.GROQ_API_KEY;
+    }
 
   } catch (e) {
     log.error('SYSTEM', `Failed to get API key for ${userId}: ${e.message}`);

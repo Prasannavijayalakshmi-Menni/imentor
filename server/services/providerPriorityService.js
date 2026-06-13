@@ -6,14 +6,14 @@ const SGLANG_ENABLED = process.env.SGLANG_ENABLED === 'true';
 // When SGLANG_ENABLED, local_llm and ollama both map to local inference.
 const PROVIDER_FALLBACK_ORDER = SGLANG_ENABLED
     ? ['ollama']
-    : ['ollama', 'gemini'];
+    : ['groq', 'gemini', 'ollama'];
 
 function normalizeProvider(provider) {
-    if (typeof provider !== 'string') return 'ollama';
+    if (typeof provider !== 'string') return SGLANG_ENABLED ? 'ollama' : 'groq';
     const normalized = provider.trim().toLowerCase();
     // 'local_llm' is the UI alias for local inference (SGLang/Ollama)
     if (normalized === 'local_llm') return 'ollama';
-    return PROVIDER_FALLBACK_ORDER.includes(normalized) ? normalized : 'ollama';
+    return PROVIDER_FALLBACK_ORDER.includes(normalized) ? normalized : (SGLANG_ENABLED ? 'ollama' : 'groq');
 }
 
 function getProviderChain(preferredProvider) {
@@ -26,6 +26,9 @@ function getApiKeyForProvider(provider, preferredProvider, userApiKey) {
     const preferred = normalizeProvider(preferredProvider);
     if (provider === 'gemini') {
         return process.env.GEMINI_API_KEY || (preferred === 'gemini' ? userApiKey : null) || null;
+    }
+    if (provider === 'groq') {
+        return process.env.GROQ_API_KEY || (preferred === 'groq' ? userApiKey : null) || null;
     }
     return null;
 }
@@ -63,6 +66,7 @@ async function resolveProviderByPreference({
     // No silent fallback — user gets what they chose or an error
     const availability = {
         ollama: ollamaAvailable,
+        groq: !SGLANG_ENABLED && Boolean(process.env.GROQ_API_KEY || (preferred === 'groq' && userApiKey)),
         gemini: !SGLANG_ENABLED && Boolean(process.env.GEMINI_API_KEY || (preferred === 'gemini' && userApiKey)),
     };
 

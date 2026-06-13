@@ -43,6 +43,13 @@ router.get('/:documentFilename', authMiddleware, async (req, res) => {
 
 const groqService = require('../services/groqService');
 const { ANALYSIS_PROMPTS } = require('../config/promptTemplates');
+const path = require('path');
+const fs = require('fs').promises;
+
+async function generateAnalysisFromText(text, analysisType) {
+    const prompt = ANALYSIS_PROMPTS[analysisType].getPrompt(text);
+    return await groqService.generateContentWithHistory([], prompt, 'You are an expert academic document analyst. Base your output strictly on the supplied document text.');
+}
 
 // @route   POST /api/analysis/generate
 // @desc    On-the-fly generation for analysis (e.g. for Neo4j subjects without docs)
@@ -55,18 +62,37 @@ router.post('/generate', authMiddleware, async (req, res) => {
     }
 
     try {
-        log.info('AI', `On-the-fly generating ${analysis_type} for: ${filename} using Groq`);
-        
-        // As a fallback for subjects without underlying text uploaded, we generate based on the topic itself.
-        const mockText = `Detailed educational concepts, topics, and definitions regarding the subject: "${filename}".`;
-        const prompt = ANALYSIS_PROMPTS[analysis_type].getPrompt(mockText);
-        
-        let generatedContent = "Error: AI generation failed.";
-        try {
-            // groqService returns a string directly, unlike geminiService which returned an object
-            generatedContent = await groqService.generateContentWithHistory([], prompt);
-        } catch (genError) {
-             throw new Error(`LLM generation error: ${genError.message}`);
+        log.info('AI', `On-the-fly generating ${analysis_type} for: ${filename}`);
+
+        const sourceDocument = await KnowledgeSource.findOne({ userId: req.user._id, title: filename });
+        const adminDocument = sourceDocument ? null : await AdminDocument.findOne({ originalName: filename });
+        const document = sourceDocument || adminDocument;
+
+        if (!document) {
+            return res.status(404).json({ message: `Document or Subject '${filename}' not found.` });
+        }
+
+        let sourceText = document.textContent || '';
+        if (!sourceText && sourceDocument?.serverFilename && ['.txt', '.md'].includes(path.extname(sourceDocument.serverFilename).toLowerCase())) {
+            try {
+                const userFolder = (req.user.email || req.user.username || '').split('@')[0].replace(/[^a-zA-Z0-9_-]/g, '_');
+                const sourcePath = path.join(__dirname, '..', 'assets', userFolder, 'document', sourceDocument.serverFilename);
+                sourceText = await fs.readFile(sourcePath, 'utf8');
+            } catch (_) {
+                // Older records may not have textContent; keep title-based fallback below.
+            }
+        }
+
+        if (!sourceText) {
+            sourceText = `Educational source title: "${filename}". No extracted document text was available for this older record.`;
+        }
+
+        const generatedContent = await generateAnalysisFromText(sourceText.substring(0, 60000), analysis_type);
+
+        if (document && document.analysis) {
+            document.analysis[analysis_type] = generatedContent;
+            if (document.analysisUpdatedAt !== undefined) document.analysisUpdatedAt = new Date();
+            await document.save().catch(saveErr => log.warn('DB', `Analysis save non-fatal for '${filename}': ${saveErr.message}`));
         }
 
         const resultObj = {};

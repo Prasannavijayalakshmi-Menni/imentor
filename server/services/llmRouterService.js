@@ -4,6 +4,7 @@ const CourseAdapterMapping = require('../models/CourseAdapterMapping');
 const User = require('../models/User');
 const { checkOllamaHealth } = require('./ollamaHealthService');
 const geminiService = require('./geminiService');
+const groqService = require('./groqService');
 const ollamaService = require('./ollamaService');
 const llmStreamingService = require('./llmStreamingService');
 const { redisClient } = require('../config/redisClient');
@@ -83,6 +84,19 @@ function catalogExists(filter) {
     return !!catalogFind(filter);
 }
 
+function normalizeChosenModel(model) {
+  if (!model || model.provider !== 'groq') return model;
+  const requested = String(model.modelId || '').trim();
+  if (!requested || /qwen|sglang|awq|ollama/i.test(requested)) {
+    return {
+      ...model,
+      modelId: process.env.GROQ_MODEL || 'llama-3.1-8b-instant',
+      displayName: model.displayName || 'Groq Llama 3.1 8B Instant',
+    };
+  }
+  return model;
+}
+
 // Refresh catalog every minute
 setInterval(refreshCatalog, CATALOG_REFRESH_INTERVAL);
 // Initial load — call immediately (catalog populated before first request)
@@ -105,7 +119,7 @@ async function selectLLM(query, context) {
   const routingMode = user?.modelRoutingMode === 'auto' ? 'auto' : 'manual';
   const selectedModelId = String(user?.selectedModelId || '').trim();
 
-  let preferredProvider = user?.preferredLlmProvider || 'ollama';
+  let preferredProvider = user?.preferredLlmProvider || (SGLANG_ENABLED ? 'ollama' : 'groq');
   // 'local_llm' is the frontend alias for local inference — treat as 'ollama'
   if (preferredProvider === 'local_llm') preferredProvider = 'ollama';
   // When SGLang is enabled, always prefer local — never route to Gemini
@@ -145,7 +159,7 @@ async function selectLLM(query, context) {
       } else {
         log.info('AI', `Manual model selection active: ${manualModel.modelId}`);
         return {
-          chosenModel: { ...manualModel, workingUrl: workingOllamaUrl },
+          chosenModel: normalizeChosenModel({ ...manualModel, workingUrl: workingOllamaUrl }),
           logic: 'manual_model_selection',
           modelRoutingMode: routingMode,
         };
@@ -162,7 +176,7 @@ async function selectLLM(query, context) {
         if (cachedModel) {
           log.info('AI', `[RoutingCache] HIT — routing to ${cachedModelId}`);
           return {
-            chosenModel: { ...cachedModel, workingUrl: workingOllamaUrl },
+            chosenModel: normalizeChosenModel({ ...cachedModel, workingUrl: workingOllamaUrl }),
             logic: 'routing_cache_hit',
             modelRoutingMode: routingMode,
           };
@@ -178,8 +192,8 @@ async function selectLLM(query, context) {
       }
 
       if (!autoDecision) {
-        const catalog = catalogFindAll({ provider: { $in: ['ollama', 'gemini'] } });
-        const catalogForAutoRoute = catalog.length ? catalog : await LLMConfiguration.find({ provider: { $in: ['ollama', 'gemini'] } }).lean();
+        const catalog = catalogFindAll({ provider: { $in: ['ollama', 'gemini', 'groq'] } });
+        const catalogForAutoRoute = catalog.length ? catalog : await LLMConfiguration.find({ provider: { $in: ['ollama', 'gemini', 'groq'] } }).lean();
         const tokenEstimate = Math.ceil(query.length / 3) + ((Array.isArray(context.chatHistory) ? context.chatHistory.length : 0) * 40);
         const reasoningMode = context.deepResearchContext
           ? 'deep_research'
@@ -208,7 +222,7 @@ async function selectLLM(query, context) {
           // Persist routing decision to cache so future identical queries skip the heavy routing logic
           await cacheRoutingDecision(`${cacheKey}:${preferredProvider}`, autoDecision.modelId);
           return {
-            chosenModel: { ...autoModel, workingUrl: workingOllamaUrl },
+            chosenModel: normalizeChosenModel({ ...autoModel, workingUrl: workingOllamaUrl }),
             logic: 'auto_smart_model_router',
             modelRoutingMode: routingMode,
             routingDecision: autoDecision,
@@ -367,7 +381,7 @@ async function selectLLM(query, context) {
     if (specializedModel) {
       log.info('AI', `Specialized route: ${specializedModel.modelId} (${specializedModel.provider})`);
       return {
-        chosenModel: specializedModel,
+      chosenModel: normalizeChosenModel(specializedModel),
         logic: `ml_classification_${classification.category}_${preferredProvider}`,
         classification
       };
@@ -379,7 +393,7 @@ async function selectLLM(query, context) {
       || await LLMConfiguration.findOne({ provider: preferredProvider }).then(m => m?.toObject?.() || m);
   if (catalogModel) {
     return {
-      chosenModel: { ...catalogModel, workingUrl: workingOllamaUrl },
+      chosenModel: normalizeChosenModel({ ...catalogModel, workingUrl: workingOllamaUrl }),
       logic: `catalog_strict_${preferredProvider}`,
       classification
     };
@@ -387,7 +401,9 @@ async function selectLLM(query, context) {
 
   const defaultModelId = (SGLANG_ENABLED || preferredProvider === 'ollama' || preferredProvider === 'local_llm')
     ? (process.env.SGLANG_CHAT_MODEL || 'Qwen/Qwen2.5-7B-Instruct-AWQ')
-    : (process.env.GEMINI_MODEL || 'gemini-2.0-flash');
+    : (preferredProvider === 'groq'
+        ? (process.env.GROQ_MODEL || 'llama-3.1-8b-instant')
+        : (process.env.GEMINI_MODEL || 'gemini-2.0-flash'));
 
   return {
     chosenModel: { modelId: defaultModelId, provider: SGLANG_ENABLED ? 'sglang' : preferredProvider, workingUrl: workingOllamaUrl },
@@ -463,7 +479,9 @@ const LLMRouter = {
 
       const llmService = chosenModel.provider === 'sglang'
           ? chosenModel._sglangService
-          : (chosenModel.provider === 'ollama' ? ollamaService : geminiService);
+          : (chosenModel.provider === 'ollama'
+              ? ollamaService
+              : (chosenModel.provider === 'groq' ? groqService : geminiService));
 
       return await llmService.generateContentWithHistory(chatHistory, query, systemPrompt, llmOptions);
     } catch (error) {

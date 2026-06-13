@@ -5,6 +5,15 @@ const Groq = require('groq-sdk');
 const SERVER_API_KEY = process.env.GROQ_API_KEY;
 const DEFAULT_MODEL_NAME = "llama-3.1-8b-instant";
 
+function resolveGroqModel(model) {
+    const configured = process.env.GROQ_MODEL || DEFAULT_MODEL_NAME;
+    const requested = String(model || configured).trim();
+    if (!requested || /qwen|sglang|awq|ollama/i.test(requested)) {
+        return configured;
+    }
+    return requested;
+}
+
 let cachedGroqClient = null;
 let cachedApiKey = null;
 
@@ -32,7 +41,7 @@ async function generateContentWithHistory(
     options = {}
 ) {
     const apiKeyToUse = options.apiKey || SERVER_API_KEY;
-    const modelToUse = options.model || DEFAULT_MODEL_NAME;
+    const modelToUse = resolveGroqModel(options.model);
 
     if (!apiKeyToUse || apiKeyToUse === "your_groq_api_key_here") {
         log.error('AI', "Groq API key is not configured.");

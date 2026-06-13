@@ -59,7 +59,7 @@ async function zeroShotClassify(query) {
         if (!d || typeof d.confidence !== 'number') return null;
         return d;  // { label, confidence, route, category, method, all_scores, latency_ms }
     } catch (err) {
-        log.debug('AI', `[ZSC] /classify_intent unavailable: ${err.message}`);
+        log.info('AI', `[ZSC] /classify_intent unavailable: ${err.message}`);
         return null;
     }
 }

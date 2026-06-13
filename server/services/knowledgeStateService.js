@@ -6,6 +6,7 @@ const log = require('../utils/logger');
 const geminiService = require('./geminiService');
 const ollamaService = require('./ollamaService');
 const groqService = require('./groqService');
+const sglangService = require('./sglangService');
 const neo4j = require('../config/neo4j');
 
 /**
@@ -121,19 +122,31 @@ Respond with a JSON object in this exact format (NO deviations):
 }`;
 
             let response;
-            if (llmConfig.llmProvider === 'ollama') {
+            const provider = llmConfig.llmProvider || (process.env.SGLANG_ENABLED === 'true' ? 'sglang' : 'groq');
+
+            if (provider === 'sglang') {
+                response = await sglangService.generateContentWithHistory(
+                    [],
+                    analysisPrompt,
+                    null,
+                    {
+                        endpoint: llmConfig.sglangEndpoint || 'chat',
+                        model: llmConfig.sglangModel || process.env.SGLANG_CHAT_MODEL
+                    }
+                );
+            } else if (provider === 'ollama') {
                 response = await ollamaService.generateContentWithHistory(
                     [],
                     analysisPrompt,
                     null,
                     { model: llmConfig.ollamaModel, ollamaUrl: llmConfig.ollamaUrl }
                 );
-            } else if (llmConfig.llmProvider === 'groq') {
+            } else if (provider === 'groq') {
                 response = await groqService.generateContentWithHistory(
                     [],
                     analysisPrompt,
                     null,
-                    { model: llmConfig.groqModel || 'llama-3.1-8b-instant', apiKey: llmConfig.apiKey }
+                    { model: process.env.GROQ_MODEL || llmConfig.groqModel || 'llama-3.1-8b-instant', apiKey: llmConfig.apiKey || process.env.GROQ_API_KEY }
                 );
             } else {
                 response = await geminiService.generateContentWithHistory(

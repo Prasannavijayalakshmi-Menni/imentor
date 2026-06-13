@@ -35,9 +35,15 @@ async function handleGeneral(res, ctx) {
     const {
         tutorMode, tutorModeType, query, sessionId, userId,
         llmConfig, chatSession, userMessageForDb, contextualMemory,
+        imageContext,
     } = ctx;
 
     if (!tutorMode || tutorModeType !== TUTOR_MODE_TYPES.GENERAL_SOCRATIC) return false;
+
+    // Build effective query with image context if present
+    const effectiveQuery = (imageContext?.hasImage && imageContext?.description)
+        ? `[IMAGE CONTEXT]:\n${imageContext.description}\n\n[STUDENT MESSAGE]: ${query.trim() || 'Please explain this image and ask me a Socratic question about it.'}`
+        : query.trim();
 
     res.setHeader('Content-Type', 'text/event-stream');
     res.setHeader('Cache-Control', 'no-cache');
@@ -65,7 +71,7 @@ async function handleGeneral(res, ctx) {
         }
 
         const tutorResult = await processTutorResponse(
-            query.trim(),
+            effectiveQuery,
             sessionId,
             llmConfig,
             (status) => sendStatus(status),
@@ -319,9 +325,15 @@ async function handleStructured(res, ctx) {
         tutorMode, tutorModeType, query, sessionId, userId,
         llmConfig, chatSession, userMessageForDb, contextualMemory,
         documentContextName, currentModulePathId, user: reqUser,
+        imageContext,
     } = ctx;
 
     if (!tutorMode || tutorModeType !== TUTOR_MODE_TYPES.COURSE_STRUCTURED) return false;
+
+    // Build effective query with image context if present
+    const effectiveQuery = (imageContext?.hasImage && imageContext?.description)
+        ? `[IMAGE CONTEXT]:\n${imageContext.description}\n\n[STUDENT MESSAGE]: ${query.trim() || 'Please explain this image in the context of this course topic.'}`
+        : query.trim();
 
     res.setHeader('Content-Type', 'text/event-stream');
     res.setHeader('Cache-Control', 'no-cache');
@@ -395,12 +407,12 @@ async function handleStructured(res, ctx) {
             );
             if (graphRes.data?.facts) graphFacts = graphRes.data.facts;
         } catch (_gErr) {
-            log.debug('TUTOR', `Graph search skipped (non-fatal): ${_gErr.message}`);
+            log.info('TUTOR', `Graph search skipped (non-fatal): ${_gErr.message}`);
         }
 
         const augmentedQuery = graphFacts
-            ? `${query.trim()}\n\n[Graph context: ${graphFacts}]`
-            : query.trim();
+            ? `${effectiveQuery}\n\n[Graph context: ${graphFacts}]`
+            : effectiveQuery;
 
         const tutorResult = await processTutorResponse(
             augmentedQuery,

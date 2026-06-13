@@ -49,11 +49,12 @@ async function clearOtpBruteForce(email) {
 
 router.post('/signup', async (req, res) => {
     const {
-        email, otp,
+        email: rawEmail, otp,
         name, college, universityNumber, degreeType, branch, year,
         learningStyle, currentGoals,
         apiKey, ollamaUrl, preferredLlmProvider, requestAdminKey
     } = req.body;
+    const email = typeof rawEmail === 'string' ? rawEmail.trim().toLowerCase() : '';
 
     if (!email || !otp) {
         return res.status(400).json({ message: 'Email and OTP are required to complete signup.' });
@@ -140,12 +141,16 @@ router.post('/signup', async (req, res) => {
 
     } catch (error) {
         log.error('AUTH', `Signup finalization error: ${error.message}`);
+        if (error.name === 'ValidationError') {
+            return res.status(400).json({ message: error.message });
+        }
         res.status(500).json({ message: 'Server error during signup finalization.' });
     }
 });
 
 router.post('/send-otp', async (req, res) => {
-    const { email, password } = req.body;
+    const { email: rawEmail, password } = req.body;
+    const email = typeof rawEmail === 'string' ? rawEmail.trim().toLowerCase() : '';
 
     if (!email || !/^\w+([.-]?\w+)*@\w+([.-]?\w+)*(\.\w{2,3})+$/.test(email) || !password || password.length < 6) {
         return res.status(400).json({ message: 'A valid email and a password of at least 6 characters are required.' });
@@ -153,11 +158,13 @@ router.post('/send-otp', async (req, res) => {
 
     try {
         const emailConfigured = Boolean(process.env.EMAIL_USER && process.env.EMAIL_PASS && isEmailServiceConfigured());
-        if (!emailConfigured) {
+        const devOtpFallbackEnabled = process.env.AUTH_DEV_OTP_FALLBACK === 'true'
+            && process.env.NODE_ENV !== 'production';
+        if (!emailConfigured && !devOtpFallbackEnabled) {
             log.error('AUTH', 'OTP send blocked: email verification service not configured');
             return res.status(503).json({
                 success: false,
-                message: 'Email verification service not configured'
+                message: 'Email verification service is unavailable. Check the backend email settings.'
             });
         }
 
@@ -190,9 +197,18 @@ router.post('/send-otp', async (req, res) => {
             { upsert: true, new: true, setDefaultsOnInsert: true }
         );
 
-        await sendOtpEmail(email, otp); // Send plaintext OTP to user's email
-        log.info('AUTH', `USER_OTP_SENT: ${email}`);
-        res.status(200).json({ message: 'Verification OTP sent to your email.' });
+        if (emailConfigured) {
+            await sendOtpEmail(email, otp); // Send plaintext OTP to user's email
+            log.info('AUTH', `USER_OTP_SENT: ${email}`);
+            return res.status(200).json({ message: 'Verification OTP sent to your email.' });
+        }
+
+        // Local development fallback; never return OTPs from production.
+        log.warn('AUTH', `DEV_OTP_FALLBACK_USED for ${email}`);
+        return res.status(200).json({
+            message: 'Email is unavailable. Use the development code shown below.',
+            devOtp: otp
+        });
     } catch (error) {
         log.error('AUTH', `Initial signup error: ${error.message}`);
         res.status(500).json({ message: error.message || 'Server error during the initial signup step.' });
@@ -200,7 +216,8 @@ router.post('/send-otp', async (req, res) => {
 });
 
 router.post('/signin', async (req, res) => {
-    const { email, password } = req.body;
+    const { email: rawEmail, password } = req.body;
+    const email = typeof rawEmail === 'string' ? rawEmail.trim().toLowerCase() : '';
 
     if (!email || !password) {
         return res.status(400).json({ message: 'Please provide email and password.' });
